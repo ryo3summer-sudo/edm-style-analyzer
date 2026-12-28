@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>EDM Style Analyzer</title>
+    <meta name="claude:search" content="EDMの曲名やアーティスト名を入力すると、サブジャンルと特徴、解説を表示する日本語のミニアプリ。濃紺の背景にシアンと紫のネオン調デザイン。音楽ジャンル判定ツール。">
+    <!-- ホーム画面に追加したときアプリとして動かすための設定 -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="EDM判定">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="apple-touch-icon" href="icon-180.png">
+    <link rel="icon" type="image/png" href="icon-180.png">
+    <link rel="manifest" href="manifest.webmanifest">
+    <style>
+        /* 外部CSS（Tailwind）を使わず、すべてここに直接デザインを記述 */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Sans", sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            background-image: 
+                radial-gradient(circle at 15% 50%, rgba(124, 58, 237, 0.2), transparent 40%),
+                radial-gradient(circle at 85% 30%, rgba(6, 182, 212, 0.2), transparent 40%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+            min-height: 100dvh;
+            -webkit-text-size-adjust: 100%;
+        }
+
+        html {
+            background-color: #0f172a;
+            overscroll-behavior: none;
+        }
+
+        /* アプリらしく、ボタンや見出しの長押し選択を無効化（結果の文章は選択可） */
+        .header, .submit-btn {
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 500px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 32px;
+        }
+
+        .title {
+            font-size: 32px;
+            font-weight: 800;
+            margin-bottom: 10px;
+            background: linear-gradient(to right, #22d3ee, #a855f7);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 20px rgba(6, 182, 212, 0.3);
+        }
+
+        .subtitle {
+            color: #94a3b8;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .card {
+            background-color: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 24px;
+            margin-bottom: 24px;
+            box-shadow: 0 0 20px rgba(124, 58, 237, 0.25), inset 0 0 10px rgba(124, 58, 237, 0.15);
+            border: 1px solid rgba(124, 58, 237, 0.5);
+        }
+
+        .search-form {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .search-input {
+            width: 100%;
+            background-color: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 14px 16px;
+            color: #f1f5f9;
+            font-size: 16px; /* iPhoneでズームされないサイズ */
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .search-input:focus {
+            border-color: #22d3ee;
+        }
+
+        .search-input::placeholder {
+            color: #64748b;
+        }
+
+        .submit-btn {
+            width: 100%;
+            background: linear-gradient(to right, #06b6d4, #9333ea);
+            color: white;
+            font-weight: 700;
+            font-size: 16px;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(6, 182, 212, 0.4);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .submit-btn:active {
+            transform: scale(0.98);
+        }
+
+        .submit-btn:disabled {
+            opacity: 0.7;
+        }
+
+        .loader {
+            border: 3px solid rgba(255,255,255,0.2);
+            border-top: 3px solid #ffffff;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            display: none;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error-msg {
+            display: none;
+            background-color: rgba(239, 68, 68, 0.2);
+            border: 1px solid rgba(239, 68, 68, 0.5);
+            color: #fecaca;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 24px;
+            text-align: center;
+            font-size: 14px;
+        }
+
+        .result-card {
+            display: none;
+            animation: fadeIn 0.4s ease-out forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .result-header {
+            border-bottom: 1px solid #334155;
+            padding-bottom: 16px;
+            margin-bottom: 16px;
+        }
+
+        .track-name {
+            font-size: 22px;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 4px;
+            word-break: break-word;
+        }
+
+        .artist-name {
+            color: #22d3ee;
+            font-weight: 600;
+            font-size: 16px;
+            margin-bottom: 12px;
+        }
+
+        .genre-badge {
+            display: inline-block;
+            background-color: rgba(168, 85, 247, 0.2);
+            border: 1px solid rgba(168, 85, 247, 0.5);
+            border-radius: 8px;
+            padding: 8px 14px;
+        }
+
+        .genre-label {
+            display: block;
+            font-size: 10px;
+            color: #d8b4fe;
+            letter-spacing: 1px;
+            margin-bottom: 2px;
+        }
+
+        .genre-value {
+            font-weight: 700;
+            color: #f3e8ff;
+            font-size: 15px;
+        }
+
+        .section-title {
+            color: #94a3b8;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .tags-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            list-style: none;
+            margin-bottom: 20px;
+        }
+
+        .tag-item {
+            background-color: rgba(51, 65, 85, 0.6);
+            color: #67e8f9;
+            font-size: 12px;
+            padding: 6px 12px;
+            border-radius: 20px;
+            border: 1px solid #475569;
+        }
+
+        .description {
+            color: #e2e8f0;
+            line-height: 1.6;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <h1 class="title">EDM Style Analyzer</h1>
+            <p class="subtitle">
+                曲名（とアーティスト名）を入力すると、<br>EDMのサブジャンルを判定します
+            </p>
+        </div>
+
+        <!-- Search Box -->
+        <div class="card">
+            <div class="search-form">
+                <input 
+                    type="text" 
+                    id="trackInput"
+                    aria-label="曲名またはアーティスト名"
+                    enterkeyhint="search"
+                    autocomplete="off"
+                    autocorrect="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    class="search-input"
+                    placeholder="例: Levels - Avicii, Strobe - deadmau5" 
+                >
+                <button type="button" id="submitBtn" class="submit-btn">
+                    <span id="btnText">ANALYZE</span>
+                    <div id="loadingIcon" class="loader"></div>
+                </button>
+            </div>
+        </div>
+
+        <!-- Error Message -->
+        <div id="errorMsg" class="error-msg">
+            エラーが発生しました。もう一度お試しください。
+        </div>
+
+        <!-- Result Card -->
+        <div id="resultCard" class="card result-card">
+            <div class="result-header">
+                <h2 id="resTrackName" class="track-name">Track Name</h2>
+                <p id="resArtist" class="artist-name">Artist</p>
+                <div class="genre-badge">
+                    <span class="genre-label">STYLE / GENRE</span>
+                    <span id="resGenre" class="genre-value">Genre Name</span>
+                </div>
+            </div>
+
+            <div>
+                <h3 class="section-title">ジャンルの特徴</h3>
+                <ul id="resCharacteristics" class="tags-list"></ul>
+
+                <h3 class="section-title">解説</h3>
+                <p id="resDescription" class="description"></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const trackInput = document.getElementById('trackInput');
+        const submitBtn = document.getElementById('submitBtn');
+        const btnText = document.getElementById('btnText');
+        const loadingIcon = document.getElementById('loadingIcon');
+        const resultCard = document.getElementById('resultCard');
+        const errorMsg = document.getElementById('errorMsg');
+
+        const resTrackName = document.getElementById('resTrackName');
+        const resArtist = document.getElementById('resArtist');
+        const resGenre = document.getElementById('resGenre');
+        const resCharacteristics = document.getElementById('resCharacteristics');
+        const resDescription = document.getElementById('resDescription');
+
+        const artistDatabase = {
+            "avicii": { genre: "Progressive House / Folktronica", chars: ["メロディアス", "アコースティック要素", "四つ打ち", "エモーショナル"], desc: "カントリーやフォークとEDMを融合させた革新的なサウンド。キャッチーなメロディが特徴です。" },
+            "skrillex": { genre: "Dubstep / Bass House", chars: ["ワブルベース", "攻撃的なシンセ", "複雑なリズム", "重低音"], desc: "攻撃的なベースサウンドと緻密なサウンドデザインで、ベースミュージック界に革命を起こしたスタイルです。" },
+            "zedd": { genre: "Electro House / Pop EDM", chars: ["クリアなシンセ", "ポップなボーカル", "ダイナミックな展開", "キャッチー"], desc: "クラシック音楽の背景を感じさせる美しいコード進行と、力強いエレクトロビートが融合しています。" },
+            "martin garrix": { genre: "Big Room House / Progressive House", chars: ["スタジアム級のドロップ", "太いシンセ", "フェス向け", "高揚感"], desc: "巨大なフェスティバルで映える、力強いキックと壮大なシンセサイザーのメロディが特徴です。" },
+            "deadmau5": { genre: "Progressive House / Electro", chars: ["長いビルドアップ", "独特なプラック音", "ミニマルな展開", "ディープ"], desc: "じっくりと展開する重厚なビートと、彼特有のシンセサウンド（プラック）が作り出す独特の世界観があります。" },
+            "tiësto": { genre: "Trance / Big Room / Slap House", chars: ["多様なスタイル", "ドライビングベース", "フェスアンセム", "パワフル"], desc: "時代に合わせてトランスからビッグルーム、スラップハウスへと進化し続ける、EDM界の帝王のサウンドです。" },
+            "kygo": { genre: "Tropical House", chars: ["マリンバ/フルート", "ゆったりしたBPM", "リラックス", "夏らしい"], desc: "南国を感じさせるパーカッションやシンセを用い、リラックスした雰囲気を持ちながらも踊れるサウンドです。" },
+            "illenium": { genre: "Future Bass / Melodic Dubstep", chars: ["エモーショナル", "壮大なコード", "ボーカル重視", "メロディックなドロップ"], desc: "切ないメロディと厚みのあるシンセコードを軸に、感情を揺さぶるドロップへ展開していくサウンドです。" },
+
+            // ▼ ここから追加分（元のコードが途切れていたため補完）
+            "marshmello": { genre: "Future Bass / Pop EDM", chars: ["明るいシンセ", "ボーカルチョップ", "キャッチー", "ポップ"], desc: "弾けるような明るいシンセと覚えやすいメロディで、ポップスとEDMをつなぐサウンドです。" },
+            "alan walker": { genre: "Electro House / Melodic EDM", chars: ["哀愁のあるメロディ", "印象的なリード", "シンプルなビート", "幻想的"], desc: "どこか寂しげなメロディと澄んだシンセリードで、物語性のある世界観を作るスタイルです。" },
+            "david guetta": { genre: "Electro House / Dance Pop", chars: ["豪華なボーカル", "四つ打ち", "フェス向け", "キャッチー"], desc: "ポップスやR&Bのボーカルと四つ打ちのビートを組み合わせ、EDMを世界的なヒットチャートへ広げたサウンドです。" },
+            "calvin harris": { genre: "Electro House / Dance Pop", chars: ["キャッチーなメロディ", "ファンク要素", "四つ打ち", "洗練"], desc: "耳に残るメロディとダンスビートが軸。時期によってファンクやハウス寄りの作風にも変化します。" },
+            "swedish house mafia": { genre: "Progressive House / Electro House", chars: ["大合唱できるメロディ", "壮大なビルドアップ", "フェスアンセム", "高揚感"], desc: "壮大なビルドアップと合唱を誘うメロディで、2010年代のフェスサウンドを代表するスタイルです。" },
+            "porter robinson": { genre: "Electro House / Future Bass / Electropop", chars: ["幻想的なシンセ", "エモーショナル", "ボーカル加工", "物語性"], desc: "力強いエレクトロから夢の中のようなエレクトロポップへと発展した、情緒豊かなサウンドです。" },
+            "madeon": { genre: "French House / Electropop", chars: ["カットアップ", "カラフルなシンセ", "ファンキー", "ポップ"], desc: "細かく刻んだサンプルとカラフルなシンセを組み合わせた、華やかでファンキーなサウンドです。" },
+            "daft punk": { genre: "French House", chars: ["ディスコサンプル", "フィルター効果", "ロボットボイス", "ファンキー"], desc: "ディスコやファンクのサンプルをフィルターで加工し、ロボットボイスを重ねるフレンチハウスの代表格です。" },
+            "the chainsmokers": { genre: "Future Bass / Pop EDM", chars: ["歌もの", "シンプルなドロップ", "エモーショナル", "ポップ"], desc: "親しみやすい歌とやわらかなシンセのドロップを組み合わせた、ポップ色の強いサウンドです。" },
+            "hardwell": { genre: "Big Room House", chars: ["強烈なキック", "シンプルなリード", "フェス向け", "高揚感"], desc: "重いキックと大きく響くリードで会場全体を動かす、ビッグルームの代表的なスタイルです。" },
+            "dimitri vegas & like mike": { genre: "Big Room House", chars: ["強烈なキック", "掛け声", "フェスアンセム", "パワフル"], desc: "観客を煽る掛け声と力強いキックで盛り上げる、大型フェス向けのサウンドです。" },
+            "armin van buuren": { genre: "Trance", chars: ["速めのBPM", "壮大なブレイク", "美しいメロディ", "高揚感"], desc: "長いブレイクで感情を高め、美しいメロディとともに解放するトランスの王道スタイルです。" },
+            "above & beyond": { genre: "Progressive Trance", chars: ["叙情的なボーカル", "透明感", "壮大な展開", "エモーショナル"], desc: "透明感のあるシンセと心に響くボーカルを重ねた、叙情的なトランスサウンドです。" },
+            "eric prydz": { genre: "Progressive House", chars: ["長い展開", "壮大なシンセ", "没入感", "緻密な構成"], desc: "少しずつ音を重ねながら、大きなクライマックスへ導く没入感の高いサウンドです。" },
+            "diplo": { genre: "Moombahton / Trap / House", chars: ["多国籍なリズム", "ダンスホール要素", "重低音", "多様なスタイル"], desc: "ダンスホールやヒップホップなど、世界各地のリズムを取り入れる幅広いスタイルです。" },
+            "major lazer": { genre: "Moombahton / Dancehall", chars: ["レゲエ由来のリズム", "陽気なボーカル", "パーカッション", "夏らしい"], desc: "カリブ系のリズムとエレクトロニックなビートを融合させた、陽気で踊れるサウンドです。" },
+            "flume": { genre: "Future Bass", chars: ["うねるシンセ", "変則的なビート", "実験的", "ボーカル加工"], desc: "音量が波打つシンセと変則的なビートで、フューチャーベースの広がりに大きな影響を与えたスタイルです。" },
+            "dj snake": { genre: "Trap / Moombahton", chars: ["重低音", "中東風メロディ", "ヒップホップ要素", "攻撃的"], desc: "重いベースとヒップホップ由来のビートに、エキゾチックな旋律を合わせるスタイルです。" },
+            "excision": { genre: "Dubstep / Riddim", chars: ["超重低音", "攻撃的なベース", "ハーフタイム", "ヘビー"], desc: "唸るような重低音を前面に出した、ヘビーなダブステップです。" },
+            "fisher": { genre: "Tech House", chars: ["グルーヴィーなベース", "短いボーカルループ", "クラブ向け", "ミニマル"], desc: "太いベースラインと繰り返しのボーカルで、クラブのグルーヴを作るサウンドです。" },
+            "fred again..": { genre: "UK Garage / House", chars: ["声のサンプル", "温かみ", "エモーショナル", "跳ねるビート"], desc: "日常の声の断片をビートに織り込み、親密さと高揚感を両立させたサウンドです。" },
+            "the prodigy": { genre: "Big Beat / Breakbeat", chars: ["ロック要素", "ブレイクビーツ", "攻撃的", "高エネルギー"], desc: "激しいブレイクビーツにロックやレイヴの勢いを融合させたサウンドです。" },
+            "pendulum": { genre: "Drum and Bass", chars: ["高速ビート", "ロック要素", "疾走感", "力強いベース"], desc: "高速なドラムンベースにロックのダイナミズムを加えた、疾走感のあるサウンドです。" },
+            "darude": { genre: "Trance", chars: ["疾走感", "印象的なリード", "速めのBPM", "レイヴ感"], desc: "鋭いシンセリードと疾走するビートが特徴のトランスサウンドです。" }
+        };
+
+        // 曲ごとの判定（アーティスト全体の作風と違う曲や、曲名だけの入力に対応）
+        const trackDatabase = {
+            "levels": { title: "Levels", artist: "avicii", genre: "Progressive House" },
+            "wake me up": { title: "Wake Me Up", artist: "avicii", genre: "Folktronica / Progressive House" },
+            "strobe": { title: "Strobe", artist: "deadmau5", genre: "Progressive House" },
+            "ghosts n stuff": { title: "Ghosts 'n' Stuff", artist: "deadmau5", genre: "Electro House" },
+            "scary monsters and nice sprites": { title: "Scary Monsters and Nice Sprites", artist: "skrillex", genre: "Dubstep" },
+            "clarity": { title: "Clarity", artist: "zedd", genre: "Electro House / Pop EDM" },
+            "animals": { title: "Animals", artist: "martin garrix", genre: "Big Room House" },
+            "adagio for strings": { title: "Adagio for Strings", artist: "tiësto", genre: "Trance" },
+            "the business": { title: "The Business", artist: "tiësto", genre: "Slap House" },
+            "firestone": { title: "Firestone", artist: "kygo", genre: "Tropical House" },
+            "faded": { title: "Faded", artist: "alan walker", genre: "Electro House / Melodic EDM" },
+            "titanium": { title: "Titanium", artist: "david guetta", genre: "Electro House / Dance Pop" },
+            "dont you worry child": { title: "Don't You Worry Child", artist: "swedish house mafia", genre: "Progressive House" },
+            "one more time": { title: "One More Time", artist: "daft punk", genre: "French House" },
+            "closer": { title: "Closer", artist: "the chainsmokers", genre: "Future Bass / Pop EDM" },
+            "opus": { title: "Opus", artist: "eric prydz", genre: "Progressive House" },
+            "lean on": { title: "Lean On", artist: "major lazer", genre: "Moombahton" },
+            "never be like you": { title: "Never Be Like You", artist: "flume", genre: "Future Bass" },
+            "losing it": { title: "Losing It", artist: "fisher", genre: "Tech House" },
+            "sandstorm": { title: "Sandstorm", artist: "darude", genre: "Trance" }
+        };
+
+        // カタカナ・別名での入力に対応
+        const aliases = {
+            "アヴィーチー": "avicii", "スクリレックス": "skrillex", "ゼッド": "zedd",
+            "マーティン・ギャリックス": "martin garrix", "デッドマウス": "deadmau5", "ティエスト": "tiësto",
+            "カイゴ": "kygo", "イレニアム": "illenium", "マシュメロ": "marshmello", "アラン・ウォーカー": "alan walker",
+            "デヴィッド・ゲッタ": "david guetta", "カルヴィン・ハリス": "calvin harris", "ポーター・ロビンソン": "porter robinson",
+            "ダフト・パンク": "daft punk", "ダフトパンク": "daft punk", "チェインスモーカーズ": "the chainsmokers",
+            "chainsmokers": "the chainsmokers", "ハードウェル": "hardwell", "アーミン・ヴァン・ブーレン": "armin van buuren",
+            "ディプロ": "diplo", "フルーム": "flume", "fred again": "fred again..", "プロディジー": "the prodigy", "prodigy": "the prodigy"
+        };
+
+        const displayNames = { "deadmau5": "deadmau5", "dj snake": "DJ Snake", "fisher": "FISHER", "illenium": "ILLENIUM", "armin van buuren": "Armin van Buuren" };
+        const showName = key => displayNames[key] || key.replace(/(^|\s)\S/g, c => c.toUpperCase());
+
+        // 大文字小文字・全角半角・アクセント記号・記号の違いを吸収
+        const normalize = s => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+            .replace(/['’‘]/g, '').replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
+
+        const artistKeys = [
+            ...Object.keys(artistDatabase).map(k => [normalize(k), k]),
+            ...Object.entries(aliases).map(([a, k]) => [normalize(a), k])
+        ].sort((a, b) => b[0].length - a[0].length);
+
+        const exactArtist = text => (artistKeys.find(([n]) => n === normalize(text)) || [])[1];
+        const findArtist = text => (artistKeys.find(([n]) => ` ${normalize(text)} `.includes(` ${n} `)) || [])[1];
+        const getTrack = text => { const n = normalize(text); return Object.hasOwn(trackDatabase, n) ? trackDatabase[n] : null; };
+
+        function analyze(input) {
+            const parts = input.split(/\s+[-–—−－]\s+|\s*[\/／]\s*/).map(s => s.trim()).filter(Boolean);
+            let artist, title = '';
+
+            if (parts.length > 1) {
+                // 「曲名 - アーティスト」「アーティスト - 曲名」どちらの順でもOK
+                let i = parts.findIndex(exactArtist);
+                if (i < 0) for (let j = parts.length - 1; j >= 0 && i < 0; j--) if (findArtist(parts[j])) i = j;
+                if (i < 0) return null;
+                artist = exactArtist(parts[i]) || findArtist(parts[i]);
+                title = parts.filter((_, j) => j !== i).join(' - ');
+            } else {
+                artist = exactArtist(input);
+                if (!artist) {
+                    const t = getTrack(input);
+                    artist = t ? t.artist : findArtist(input);
+                    title = input;
+                    // 「Levels Avicii」のように区切りなしの場合は、アーティスト名を除いて曲名にする
+                    if (!t && artist) {
+                        const hit = Object.values(trackDatabase).find(x => x.artist === artist &&
+                            ` ${normalize(input)} `.includes(` ${normalize(x.title)} `));
+                        if (hit) title = hit.title;
+                    }
+                }
+            }
+            if (!artist) return null;
+
+            const base = artistDatabase[artist];
+            const t = getTrack(title);
+            const known = t && t.artist === artist ? t : null;
+            return {
+                track: known ? known.title : (title || showName(artist)),
+                artist: title ? showName(artist) : 'アーティスト全体の作風',
+                genre: known ? known.genre : base.genre,
+                chars: base.chars,
+                desc: (title && !known ? 'この曲は個別登録がないため、アーティストの作風から判定しています。' : '') + base.desc
+            };
+        }
+
+        function showResult(r) {
+            resTrackName.textContent = r.track;
+            resArtist.textContent = r.artist;
+            resGenre.textContent = r.genre;
+            resCharacteristics.replaceChildren(...r.chars.map(c => {
+                const li = document.createElement('li');
+                li.className = 'tag-item';
+                li.textContent = c;
+                return li;
+            }));
+            resDescription.textContent = r.desc;
+            resultCard.style.display = 'block';
+            resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function showError(text) {
+            errorMsg.textContent = text;
+            errorMsg.style.display = 'block';
+        }
+
+        function run() {
+            if (submitBtn.disabled) return;
+            const input = trackInput.value.trim();
+            resultCard.style.display = 'none';
+            errorMsg.style.display = 'none';
+            if (!input) return showError('曲名かアーティスト名を入力してください。');
+
+            trackInput.blur(); // キーボードを閉じる
+            submitBtn.disabled = true;
+            btnText.style.display = 'none';
+            loadingIcon.style.display = 'block';
+            setTimeout(() => {
+                const r = analyze(input);
+                submitBtn.disabled = false;
+                btnText.style.display = '';
+                loadingIcon.style.display = 'none';
+                if (r) showResult(r);
+                else showError('まだ登録されていない曲・アーティストです。「曲名 - アーティスト名」の形でもお試しください。');
+            }, 400);
+        }
+
+        submitBtn.addEventListener('click', run);
+        trackInput.addEventListener('keydown', e => {
+            if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) run(); // 日本語変換の確定では実行しない
+        });
+
+        // 一度開けばオフラインでも起動できるようにする
+        if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+    </script>
+</body>
+</html>
